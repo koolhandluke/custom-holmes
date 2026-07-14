@@ -1,0 +1,24 @@
+services:
+  holmes-custom:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "5050:5050"
+    environment:
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+
+      # Spinnaker — use stub mode for local testing, no real Gate needed
+      SPINNAKER_STUB: "true"
+      SPINNAKER_BASE_URL: ""  # set this when SPINNAKER_STUB=false
+
+      LOG_LEVEL: INFO
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5050/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    volumes:
+      # Mount the local test config (sets model + picks up ANTHROPIC_API_KEY from env)
+      - ./holmes-config.yaml:/root/.holmes/config.yaml:ro

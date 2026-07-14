@@ -1,0 +1,3 @@
+# Holmes config for local testing
+# Set ANTHROPIC_API_KEY in .env (see .env.example)
+model: anthropic/claude-sonnet-4-5-20250929
