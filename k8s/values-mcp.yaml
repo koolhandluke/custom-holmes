@@ -1,0 +1,23 @@
+# Helm values overlay for the K8s Remediation MCP server integration.
+#
+# Usage:
+#   helm upgrade holmesgpt <chart> -f k8s/values-mcp.yaml --reuse-values
+#
+# Prerequisites:
+#   1. Deploy the MCP server first:
+#        kubectl apply -f k8s/mcp-server/rbac.yaml
+#        kubectl apply -f k8s/mcp-server/deployment.yaml
+#        kubectl apply -f k8s/mcp-server/service.yaml
+#
+#   2. If the MCP server is in a different namespace than Holmes, update the
+#      ClusterRoleBinding in rbac.yaml AND the URL below accordingly.
+
+mcp_servers:
+  kubernetes_remediation:
+    description: >-
+      Kubernetes deep diagnostics - read files from containers,
+      run diagnostic commands (ps/top/df/ls/netstat/ss),
+      launch troubleshooting pods (netshoot/busybox/curl).
+    config:
+      url: "http://kubernetes-remediation-mcp.default.svc.cluster.local:8000/mcp"
+      mode: "streamable-http"

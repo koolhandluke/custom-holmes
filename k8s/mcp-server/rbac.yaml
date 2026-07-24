@@ -1,0 +1,61 @@
+# ServiceAccount for the Kubernetes Remediation MCP Server
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: kubernetes-remediation-mcp-sa
+  labels:
+    app: kubernetes-remediation-mcp
+
+---
+# Scoped, least-privilege ClusterRole (NOT cluster-admin).
+#
+# Cluster-scoped because node operations (cordon/uncordon/drain/taint) require
+# it. `secrets` is intentionally absent — defense in depth on top of the
+# server's file-read denylist, so neither the API nor a file read can leak
+# secret material.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kubernetes-remediation-mcp-role
+  labels:
+    app: kubernetes-remediation-mcp
+rules:
+  # Workloads: read-only access (scale/rollout/edit/patch/delete verbs removed
+  # since the server runs in read-only mode)
+  - apiGroups: ["apps"]
+    resources: ["deployments", "statefulsets", "daemonsets", "replicasets"]
+    verbs: ["get", "list"]
+
+  # Pods: exec (read tools), run diagnostic images (create), cleanup (delete), logs
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "create", "delete"]
+  - apiGroups: [""]
+    resources: ["pods/exec"]
+    verbs: ["create"]
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
+
+  # Read-only context (NO secrets)
+  - apiGroups: [""]
+    resources: ["events", "services", "configmaps", "namespaces", "nodes", "replicationcontrollers"]
+    verbs: ["get", "list"]
+
+---
+# ClusterRoleBinding - binds the scoped role above to the ServiceAccount.
+# NOTE: Update the namespace below to match where the MCP server is deployed.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: kubernetes-remediation-mcp-binding
+  labels:
+    app: kubernetes-remediation-mcp
+subjects:
+  - kind: ServiceAccount
+    name: kubernetes-remediation-mcp-sa
+    namespace: default  # Change to your namespace
+roleRef:
+  kind: ClusterRole
+  name: kubernetes-remediation-mcp-role
+  apiGroup: rbac.authorization.k8s.io

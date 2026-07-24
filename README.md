@@ -51,6 +51,12 @@ curl http://localhost:5050/healthz
 ├── docker-compose.yaml     # Local dev setup
 ├── holmes-config.yaml      # LLM model config (mounted into container)
 ├── .env.example            # Copy to .env, fill in ANTHROPIC_API_KEY
+├── k8s/
+│   ├── values-mcp.yaml     # Helm values overlay for MCP integration
+│   └── mcp-server/
+│       ├── rbac.yaml        # ServiceAccount, ClusterRole, ClusterRoleBinding
+│       ├── deployment.yaml  # MCP server pod (read-only mode)
+│       └── service.yaml     # ClusterIP service on port 8000
 └── README.md
 ```
 
@@ -75,6 +81,52 @@ Currently unauthenticated. mTLS wiring is marked as TODO in `server_extension.py
 #   spinnakerMtls:
 #     secretName: spinnaker-mtls-cert
 ```
+
+## K8s Remediation MCP Server
+
+Adds deep container diagnostics to Holmes via an MCP server from
+[holmes-mcp-integrations](https://github.com/robusta-dev/holmes-mcp-integrations).
+
+**Tools available (read-only mode):**
+
+- `read_file_from_container` -- read config/log files from inside running containers
+- `run_preapproved_kubectl_exec_command` -- run `ps`, `top`, `df`, `ls`, `netstat`, `ss` inside containers
+- `run_preapproved_diagnostic_image` -- launch short-lived debug pods (netshoot, busybox, curl)
+- `get_remediation_mcp_config` -- dump the effective server policy
+
+**Deploy to a cluster:**
+
+```bash
+# 1. Build the MCP server image (from holmes-mcp-integrations repo)
+docker build -t kubernetes-remediation-mcp:local \
+  /path/to/holmes-mcp-integrations/servers/kubernetes-remediation/
+
+# For minikube: build inside minikube's Docker
+eval $(minikube docker-env)
+docker build -t kubernetes-remediation-mcp:local \
+  /path/to/holmes-mcp-integrations/servers/kubernetes-remediation/
+
+# 2. Deploy RBAC, server, and service
+kubectl apply -f k8s/mcp-server/rbac.yaml
+kubectl apply -f k8s/mcp-server/deployment.yaml
+kubectl apply -f k8s/mcp-server/service.yaml
+
+# 3. Upgrade Holmes Helm release with MCP config
+helm upgrade holmesgpt <chart> -f k8s/values-mcp.yaml --reuse-values
+
+# 4. Verify
+kubectl logs deployment/kubernetes-remediation-mcp  # should show "Allow arbitrary kubectl commands: False"
+kubectl logs deployment/holmesgpt-holmes | grep kubernetes_remediation  # should show "Toolset kubernetes_remediation"
+```
+
+**Notes:**
+
+- The `namespace` in `rbac.yaml` ClusterRoleBinding and the URL in `values-mcp.yaml`
+  must match the namespace where the MCP server is deployed.
+- The MCP server runs in read-only mode (`KUBECTL_ALLOW_ARBITRARY_COMMANDS=false`).
+  To enable mutations with approval gating, set it to `true` in `deployment.yaml`
+  and add `run_kubectl_command` to `approval_required_tools` in the Helm values.
+- The server image source is in [holmes-mcp-integrations/servers/kubernetes-remediation](https://github.com/robusta-dev/holmes-mcp-integrations/tree/main/servers/kubernetes-remediation).
 
 ## Helm deployment
 
